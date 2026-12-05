@@ -386,11 +386,12 @@ cd /Users/jamesgillispie/Websites/tips-from-the-garden
 `deploy.sh` uses the local SSH alias `jdgs-mac-mini`. Define it in `~/.ssh/config`
 with user `jdg` and the Mini's Tailscale address; keep addresses out of the repo.
 
-Run these commands in **macOS Terminal** if the Mini requires a password.
-The shared `mini-ssh.sh` helper allows one password prompt in a terminal and
-uses SSH batch mode in noninteractive runners. Initial authentication failure
-stops setup or deployment before installation or code sync begins and prints
-the Terminal instruction. The helper does not change your SSH configuration.
+The Mini is meant to accept SSH keys only (see
+[Key-only SSH](#key-only-ssh-from-the-laptop-once)). The shared `mini-ssh.sh`
+helper uses SSH batch mode in noninteractive runners, and still allows one
+password prompt in a terminal for a Mini that hasn't been switched yet. An
+authentication failure stops setup or deployment before installation or code
+sync begins. The helper does not change your SSH configuration.
 
 The script checks PHP, Composer, Node, npm, the Imagick PHP extension, and
 FFmpeg/FFprobe startup before syncing. Both remote commands explicitly add `/opt/homebrew/bin` and
@@ -465,6 +466,35 @@ Sources: [Imagick 3.8.1 PHP 8.5 compilation fix](https://pecl.php.net/package/im
 [Homebrew ImageMagick and its libheif dependency](https://formulae.brew.sh/formula/imagemagick),
 [PHP extension compilation with phpize](https://www.php.net/manual/en/install.pecl.phpize.php),
 and [Composer's platform check](https://getcomposer.org/doc/03-cli.md#check-platform-reqs).
+
+### Key-only SSH (from the laptop, once)
+
+Turns off password and keyboard-interactive login on the Mini, so only your
+SSH key gets in. Connect Tailscale to the Mini's network first, then:
+
+```bash
+# 🖥️ ON THE LAPTOP, in macOS Terminal
+cd /Users/jamesgillispie/Websites/tips-from-the-garden
+bash harden-mini-ssh.sh
+```
+
+It asks for the Mini password at most twice: once for `ssh-copy-id` if your key
+isn't installed yet, and once for `sudo`. In order, it:
+
+1. Proves key login works before changing anything on the Mini.
+2. Writes `/etc/ssh/sshd_config.d/000-garden-key-only.conf`, validates it with
+   `sshd -t`, and checks `sshd -T` shows passwords off. Otherwise it removes the file.
+3. Arms a 3-minute root timer on the Mini that deletes the file unless the
+   laptop confirms that a fresh connection works with the key and is refused
+   with a password. If anything goes wrong, password login comes back by itself.
+4. Updates the `jdgs-mac-mini` entry in `~/.ssh/config` to use
+   `~/.ssh/id_ed25519` (a timestamped backup is kept next to it).
+
+macOS starts a new `sshd` for each connection, so no restart is needed and open
+sessions stay connected. To restore password login:
+`ssh jdgs-mac-mini 'sudo rm /etc/ssh/sshd_config.d/000-garden-key-only.conf'`.
+Keep a backup way in, like Screen Sharing over Tailscale or physical access,
+in case the laptop's key is lost.
 
 ### Diagnose a failed recording (from the laptop)
 
