@@ -8,7 +8,7 @@ Date: 2026-09-07
   `/opt/homebrew/bin/composer install` with `env: php: No such file or directory`.
   An absolute Composer path does not supply the interpreter's search path.
 - The user's `MINI="jdgs-mac-mini"` change is preserved. A current local
-  `ssh -G jdgs-mac-mini` check resolves user `jdg`, host `100.103.139.47`, and
+  `ssh -G jdgs-mac-mini` check resolves user `jdg`, the Mini's Tailscale host, and
   `IdentitiesOnly yes`.
 - An initial external GET to `https://journal.manorhousegardens.org/` returned
   HTTP 500. A later GET during the recording-failure investigation returned

@@ -16,7 +16,7 @@ their own database, and their own role. Code flows one way: laptop → mini.
     ──────────────────────────                   ──────────────────────────
     Path:  /Users/jamesgillispie/                Path:  /Users/jdg/
            Websites/tips-from-the-garden                tips-from-the-garden
-    Reach: it's right here                       Reach: ssh jdg@100.113.188.77  (Tailscale)
+    Reach: it's right here                       Reach: ssh jdgs-mac-mini     (Tailscale)
     Serve: HERD → tips-from-the-garden.test      Serve: php artisan serve (Step 4)
     Role:  WHERE YOU EDIT CODE                   Role:  WHAT GARDENERS ACTUALLY USE
     .env:  pgsql · ollama · log-mail (dev)        .env:  sqlite · Anthropic · whisper (live)
@@ -39,7 +39,7 @@ their own database, and their own role. Code flows one way: laptop → mini.
   it (see the note in Step 4c if you'd rather change that).
 
 > **Convention below:** every command block is tagged **`# 🖧 ON THE MINI`** or
-> **`# 🖥️ ON THE LAPTOP`**. "On the mini" means: `ssh jdg@100.113.188.77` first,
+> **`# 🖥️ ON THE LAPTOP`**. "On the mini" means: `ssh jdgs-mac-mini` first,
 > then `cd ~/tips-from-the-garden`.
 
 ---
@@ -83,7 +83,7 @@ their own database, and their own role. Code flows one way: laptop → mini.
 
 | | |
 |---|---|
-| SSH in | `ssh jdg@100.113.188.77` |
+| SSH in | `ssh jdgs-mac-mini` (alias in `~/.ssh/config`: user `jdg`, the Mini's Tailscale address) |
 | App directory | `/Users/jdg/tips-from-the-garden` |
 | PHP (use full path in scripts) | `/opt/homebrew/bin/php` |
 | Composer | `/opt/homebrew/bin/composer` |
@@ -121,7 +121,7 @@ re-run anytime:
 cd ~/tips-from-the-garden
 say -o /tmp/memo.aiff "Out by the raised beds this morning, the Cherokee Purple \
 tomatoes finally set fruit after that cold snap. The basil needs pinching back."
-php artisan pipeline:run /tmp/memo.aiff --email=studio@jamesgillispie.com
+php artisan pipeline:run /tmp/memo.aiff --email=you@example.com
 ```
 
 Add `--deliver` to also send the article-ready email (goes to
@@ -383,9 +383,8 @@ cd /Users/jamesgillispie/Websites/tips-from-the-garden
 ./deploy.sh
 ```
 
-`deploy.sh` uses the local SSH alias `jdgs-mac-mini`. As checked on 2026-09-07,
-`ssh -G jdgs-mac-mini` resolves to user `jdg` at `100.103.139.47`; the older
-`100.113.188.77` references elsewhere in this runbook are historical.
+`deploy.sh` uses the local SSH alias `jdgs-mac-mini`. Define it in `~/.ssh/config`
+with user `jdg` and the Mini's Tailscale address; keep addresses out of the repo.
 
 Run these commands in **macOS Terminal** if the Mini requires a password.
 The shared `mini-ssh.sh` helper allows one password prompt in a terminal and
