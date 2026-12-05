@@ -4,8 +4,11 @@ namespace App\Pipeline\Transcribers;
 
 use App\Pipeline\Contracts\TranscriberContract;
 use App\Pipeline\Data\TranscriptionResult;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 
 class WhisperCppTranscriber implements TranscriberContract
 {
@@ -27,11 +30,11 @@ class WhisperCppTranscriber implements TranscriberContract
         $wavPath = sys_get_temp_dir().'/'.uniqid('tftg_', true).'.wav';
 
         try {
-            $convert = Process::timeout(300)->run([
+            $convert = $this->runProcess([
                 $this->ffmpeg, '-y', '-i', $audioPath,
                 '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le',
                 $wavPath,
-            ]);
+            ], 300, 'ffmpeg');
 
             if (! $convert->successful()) {
                 throw new RuntimeException('ffmpeg failed: '.$convert->errorOutput());
@@ -58,7 +61,7 @@ class WhisperCppTranscriber implements TranscriberContract
                 $command[] = '--carry-initial-prompt';
             }
 
-            $run = Process::timeout(3600)->run($command);
+            $run = $this->runProcess($command, 3600, 'whisper.cpp');
 
             if (! $run->successful()) {
                 throw new RuntimeException('whisper.cpp failed: '.$run->errorOutput());
@@ -89,13 +92,34 @@ class WhisperCppTranscriber implements TranscriberContract
             return null;
         }
 
-        $probe = Process::timeout(60)->run([
+        $probe = $this->runProcess([
             $ffprobe, '-v', 'error',
             '-show_entries', 'format=duration',
             '-of', 'default=noprint_wrappers=1:nokey=1',
             $audioPath,
-        ]);
+        ], 60, 'ffprobe');
 
         return $probe->successful() ? (float) trim($probe->output()) : null;
+    }
+
+    protected function runProcess(array $command, int $timeout, string $program): ProcessResult
+    {
+        try {
+            return Process::timeout($timeout)->run($command);
+        } catch (ProcessSignaledException $e) {
+            $stderr = trim($e->getProcess()->getErrorOutput());
+
+            // Keep the native failure at the end of verbose startup output within
+            // Submission::markFailed()'s 2,000-character error field. Never include
+            // stdout, which may contain a transcript.
+            $detail = $stderr === ''
+                ? 'No diagnostic output was captured.'
+                : Str::substr($stderr, -1600);
+
+            throw new RuntimeException(
+                "{$program} terminated with signal {$e->getSignal()}. {$detail}",
+                previous: $e,
+            );
+        }
     }
 }

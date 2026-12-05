@@ -375,26 +375,42 @@ Cloudflare's bot checks here is safe.
 
 ### Deploy a code change (laptop → mini)
 
-When you change code on the laptop, push it over and refresh the mini:
+When you change code on the laptop, run the deployment script:
 
 ```bash
-# 🖥️ ON THE LAPTOP — sync code (run from the project dir)
-rsync -az -e ssh \
-  --exclude='vendor' --exclude='node_modules' --exclude='.git' --exclude='.env' \
-  --exclude='public/build' --exclude='storage/logs/*.log' \
-  --exclude='storage/framework/cache/*' --exclude='storage/app/audio/*' \
-  /Users/jamesgillispie/Websites/tips-from-the-garden/ \
-  jdg@100.113.188.77:/Users/jdg/tips-from-the-garden/
-
-# 🖧 then refresh the MINI (one command from the laptop)
-ssh jdg@100.113.188.77 'cd ~/tips-from-the-garden && \
-  /opt/homebrew/bin/composer install --no-dev -o --no-interaction && \
-  /opt/homebrew/bin/npm ci && /opt/homebrew/bin/npm run build && \
-  /opt/homebrew/bin/php artisan migrate --force && \
-  /opt/homebrew/bin/php artisan config:cache && /opt/homebrew/bin/php artisan view:cache && \
-  launchctl kickstart -k gui/$(id -u)/com.tipsfromthegarden.queue && \
-  launchctl kickstart -k gui/$(id -u)/com.tipsfromthegarden.web'
+# 🖥️ ON THE LAPTOP
+cd /Users/jamesgillispie/Websites/tips-from-the-garden
+./deploy.sh
 ```
+
+`deploy.sh` uses the local SSH alias `jdgs-mac-mini`. As checked on 2026-09-07,
+`ssh -G jdgs-mac-mini` resolves to user `jdg` at `100.103.139.47`; the older
+`100.113.188.77` references elsewhere in this runbook are historical.
+
+Run these commands in **macOS Terminal** if the Mini requires a password.
+The shared `mini-ssh.sh` helper allows one password prompt in a terminal and
+uses SSH batch mode in noninteractive runners. Initial authentication failure
+stops setup or deployment before installation or code sync begins and prints
+the Terminal instruction. The helper does not change your SSH configuration.
+
+The script checks PHP, Composer, Node, npm, the Imagick PHP extension, and
+FFmpeg/FFprobe startup before syncing. Both remote commands explicitly add `/opt/homebrew/bin` and
+`/opt/homebrew/sbin` to `PATH`:
+an SSH command does not inherit your interactive terminal's environment, and
+calling Composer by its full path still requires `php` on `PATH` (likewise
+`node` for npm).
+
+The sync excludes `bootstrap/cache/*.php`, `storage/`, SQLite database files
+and sidecars, `public/hot`, and `public/storage`, as well as the server's `.env`,
+dependencies, and built assets. Generated Laravel package manifests can name
+development-only providers that are absent on the Mini. Composer's configured
+`post-autoload-dump` hook clears and rebuilds those manifests on the server;
+the remaining deployment steps clear and rebuild Laravel caches. A final HTTP
+check follows the homepage redirect to login and must succeed before the script
+prints `Done`.
+
+For the September 2026 failure and validation status, see
+[deployment troubleshooting notes](docs/deploy-mini-php-path-2026-09-07.md).
 
 > The IMPORTANT bit: **always restart the queue worker after a deploy**
 > (`kickstart` above) — workers hold old code in memory until restarted.
@@ -402,6 +418,117 @@ ssh jdg@100.113.188.77 'cd ~/tips-from-the-garden && \
 > Longer term, consider committing to GitHub and deploying via `git pull` instead
 > of rsync. The remote (`git@github.com:jamesgillispie/tips-from-the-garden.git`)
 > exists, but **today's work is uncommitted on the laptop** — commit it when you can.
+
+### Required PHP extension: Imagick
+
+`composer.json` requires `ext-imagick` because `PhotoStorer` uses it to resize
+photos, convert them to JPEG, and strip metadata. The Mini's PHP 8.5.7 was
+confirmed in the deployment output on 2026-09-07, but Imagick was missing.
+Install the extension on the Mini using its Homebrew PHP. Keep the application's
+locked dependencies and platform requirements intact.
+
+Run this from the **laptop project directory**, after exiting any SSH session:
+
+```bash
+bash setup-mini-imagick.sh && ./deploy.sh
+```
+
+The setup script logs into `jdgs-mac-mini` and targets its Homebrew PHP 8.5.
+If Imagick cannot load, it backs up the existing `20-imagick.ini` beside the
+original with a `.backup.XXXXXX` suffix and comments out that file while
+installing. It installs ImageMagick and pkgconf and resolves the running PHP's
+extension directory through any Homebrew symlinks. If an installed Imagick
+binary already loads, it enables that binary. Otherwise it downloads the
+official Imagick 3.8.1 source release, builds it with PHP's `phpize` tool, and
+copies the verified module directly into the active extension directory.
+An existing unloadable module is backed up before replacement. Build files
+are retained in the printed temporary directory for troubleshooting.
+
+This direct installation handles the Mini's PEAR error `failed to mkdir
+/opt/homebrew/Cellar/php/8.5.7/pecl/20250925` after successful compilation.
+It does not use or update PECL's installation registry; PHP loading the module
+and Composer's platform check are the verification steps.
+
+The script verifies the compiled binary loads before writing
+`extension=imagick.so`. It then verifies JPEG encoding, HEIC support, and the
+locked Composer platform requirements. If Imagick already loads, installation
+and configuration edits are skipped and the verification still runs. On an
+installation failure, the previous configuration remains in the reported
+backup and the missing extension stays disabled in `20-imagick.ini`.
+
+The `&&` starts deployment only when setup succeeds. Deployment restarts the
+web and queue services so they load the extension. The diagnostic captured
+on 2026-09-07 at 20:37 UTC confirms Imagick now loads in the Mini's PHP 8.5.7.
+The homepage subsequently returned HTTP 200, but a recording still failed;
+a successful homepage check alone does not verify the queued pipeline.
+
+Sources: [Imagick 3.8.1 PHP 8.5 compilation fix](https://pecl.php.net/package/imagick/3.8.1),
+[Homebrew ImageMagick and its libheif dependency](https://formulae.brew.sh/formula/imagemagick),
+[PHP extension compilation with phpize](https://www.php.net/manual/en/install.pecl.phpize.php),
+and [Composer's platform check](https://getcomposer.org/doc/03-cli.md#check-platform-reqs).
+
+### Diagnose a failed recording (from the laptop)
+
+The flower error screen is the generic display for a submission whose status
+is `failed`. The underlying exception is stored in `submissions.error`.
+Run this in **macOS Terminal**, from the laptop project directory:
+
+```bash
+bash diagnose-mini.sh
+```
+
+The script reads the Mini's runtime configuration, launchd service listing,
+transcription binary/model availability, and five most recent submissions
+and failed jobs. It checks whether local audio still exists and whether each
+submission has a transcript or article. It does not read recording contents,
+transcript text, or article bodies. Selected configured credentials are
+redacted from error messages, and the SQLite connection is set to query-only.
+
+For native crashes, it also includes the transcription stack frames from
+failed jobs, runs FFmpeg/FFprobe version checks and Whisper's help command,
+and reads selected fields from the five latest `.ips` crash reports for those
+programs. These startup checks do not load a model or process audio. A file
+being present and executable does not guarantee its shared libraries can load.
+
+The report is printed and saved locally to
+`docs/mini-diagnostics-latest.md` only after a successful run. It does not
+retry a job, dispatch a submission, or send email. Use the stored exception
+to identify the failed stage before attempting another recording.
+
+The 2026-09-07 report confirms recordings 34 and 35 remain stored but failed
+before saving a transcript. The expanded report identifies FFmpeg/FFprobe
+aborting because `libx265.216.dylib` is missing. The transcriber now preserves
+the program name, signal number, and the end of native stderr for future
+failures. See [the investigation](docs/recording-signal-6-2026-09-07.md).
+
+### Repair FFmpeg's missing x265 library (from the laptop)
+
+For the confirmed `Library not loaded: /opt/homebrew/opt/x265/lib/libx265.216.dylib`
+failure, run this in macOS Terminal from the laptop project directory:
+
+```bash
+bash repair-mini-ffmpeg.sh
+```
+
+The helper refreshes Homebrew metadata and reinstalls `x265` and `ffmpeg` on
+the Mini. It suppresses automatic upgrades of unrelated dependents and
+automatic cleanup, while allowing the named formulae's required dependencies
+to be installed or updated. It then checks native startup and verifies a
+generated M4A tone converts to 16 kHz mono PCM WAV. It reports success only
+after verifying the output format and duration, and removes its test files.
+
+The conversion code starts FFmpeg and FFprobe afresh for each call, so replacing
+the native programs takes effect on the next conversion. The helper does not
+deploy application code, retry submissions, or send email. Old failed-job and
+crash records remain historical evidence after the repair.
+
+The user's successful run on 2026-09-07 installed x265 4.3 and FFmpeg 9.0.1_1.
+Both native programs started, and the conversion check verified a one-second
+16 kHz mono PCM WAV. The missing-library failure is fixed on the Mini. A short
+recording through the website remains the check for full pipeline recovery.
+The subsequent `./deploy.sh` run also completed successfully, including the
+frontend build, cache refresh, queue/web service restarts, and public HTTP
+check. The transcriber's improved crash reporting is deployed.
 
 ### Logs (on the mini)
 
