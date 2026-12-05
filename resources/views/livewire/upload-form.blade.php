@@ -53,7 +53,7 @@
                         </flux:callout.text>
                     </flux:callout>
                 @else
-                <div wire:key="mode-record" x-data="voiceRecorder" aria-live="polite" class="text-center" @if ($animateMode) wire:transition="intake-panel" @endif>
+                <div wire:key="mode-record" x-data="voiceRecorder({ ready: @js($audio !== null) })" aria-live="polite" class="text-center" @if ($animateMode) wire:transition="intake-panel" @endif>
 
                     {{-- This browser can't record --}}
                     <flux:callout x-show="state === 'unsupported'" x-cloak icon="information-circle" class="text-left">
@@ -108,15 +108,18 @@
                         </div>
                     </div>
 
-                    {{-- Got it — handing the recording straight off to be written --}}
-                    <div x-show="state === 'submitting'" x-cloak class="mx-auto max-w-md">
-                        <flux:icon.loading class="mx-auto size-12 text-garden-700" />
-                        <p class="mt-5 text-lg font-semibold text-garden-800">
-                            ✅ Got it — sending your memo off to be written…
+                    {{-- Saved — the photo step and send button appear below --}}
+                    <div x-show="state === 'recorded'" x-cloak class="mx-auto max-w-md">
+                        <p class="text-lg font-semibold text-garden-800">
+                            ✅ Recording saved<span x-show="seconds > 0" x-text="' (' + clock + ')'"></span>
                         </p>
-                        <p class="mt-1 text-base text-zinc-600">
-                            Taking you to the progress page now.
+                        <audio x-show="previewUrl" x-bind:src="previewUrl" controls class="mx-auto mt-4 w-full"></audio>
+                        <p class="mt-3 text-base text-zinc-600">
+                            Add photos below if you like, then send it off.
                         </p>
+                        <button type="button" x-on:click="discard" class="mt-2 text-sm font-semibold text-garden-700 underline">
+                            Record again
+                        </button>
                     </div>
 
                     {{-- Too short to use --}}
@@ -191,7 +194,10 @@
             @endif
 
             {{-- Photos ride along with every kind of memo, so this sits outside
-                 the mode panels — switching tabs keeps what you've attached. --}}
+                 the mode panels — switching tabs keeps what you've attached. On the
+                 Record tab it's the step after recording: hidden until the clip is
+                 saved, so the camera can't interrupt the microphone mid-recording. --}}
+            @if ($mode !== 'record' || $audio)
             <div class="mx-auto max-w-md">
                 <flux:field>
                     <flux:label>Photos from the garden <span class="font-normal text-zinc-400">(optional)</span></flux:label>
@@ -227,15 +233,16 @@
                     @endforeach
                 </flux:field>
             </div>
+            @endif
 
             <p class="mx-auto max-w-md text-center text-base text-zinc-500">
                 Posting as <span class="font-semibold text-garden-800">{{ auth()->user()->email }}</span> —
                 it'll land on your garden desk.
             </p>
 
-            {{-- Record mode submits itself the moment the clip finishes uploading,
-                 so the manual button only shows for Upload and Type. --}}
-            @if ($mode !== 'record')
+            {{-- On the Record tab the button appears once the clip is saved. It
+                 stays disabled while audio or photos are still uploading. --}}
+            @if ($mode !== 'record' || $audio)
                 <div class="mx-auto max-w-md">
                     <flux:button type="submit" variant="primary" icon="paper-airplane" class="w-full"
                         :disabled="$mode === 'audio' && ! $canTranscribe"

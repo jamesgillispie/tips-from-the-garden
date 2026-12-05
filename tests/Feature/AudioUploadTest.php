@@ -90,6 +90,24 @@ class AudioUploadTest extends TestCase
         $this->assertDatabaseCount('submissions', 0);
     }
 
+    public function test_record_mode_offers_photos_and_send_only_after_the_clip_is_saved(): void
+    {
+        Storage::fake(config('pipeline.audio.disk'));
+        $user = User::fromEmail('gardener@example.test');
+        app(AiConsentService::class)->applyBroadChoice($user, true, true);
+
+        Livewire::actingAs($user)
+            ->test(UploadForm::class)
+            ->set('mode', 'record')
+            ->assertDontSee('Photos from the garden')
+            ->assertDontSee('Turn it into a journal entry')
+            ->set('audio', $this->fakeWav())
+            ->assertSee('Photos from the garden')
+            ->assertSee('Turn it into a journal entry');
+
+        $this->assertDatabaseCount('submissions', 0);
+    }
+
     public function test_browser_recording_formats_are_allowed(): void
     {
         $this->assertContains('webm', config('pipeline.audio.mimes'));

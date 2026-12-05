@@ -25,10 +25,14 @@ window.addEventListener('unhandledrejection', (event) => {
 // In-page voice recorder for the upload form. Records with MediaRecorder,
 // then pushes the finished clip into the Livewire `audio` upload property —
 // from there it flows through the exact same pipeline as an uploaded file.
+// It does not submit by itself: once the clip is saved the gardener can add
+// photos, then sends the memo with the form's button.
 document.addEventListener('alpine:init', () => {
-    Alpine.data('voiceRecorder', () => ({
-        // idle | recording | uploading | submitting | error | unsupported
-        state: 'idle',
+    // `ready` is true when the server already holds a saved clip (e.g. after
+    // switching tabs and back), so the panel opens on the saved step.
+    Alpine.data('voiceRecorder', ({ ready = false } = {}) => ({
+        // idle | recording | uploading | recorded | error | unsupported
+        state: ready ? 'recorded' : 'idle',
         error: null, // 'denied' | 'upload' | 'short'
         seconds: 0,
         progress: 0,
@@ -44,6 +48,7 @@ document.addEventListener('alpine:init', () => {
         maxSeconds: 180,
 
         init() {
+            if (this.state === 'recorded') return;
             if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
                 this.state = 'unsupported';
             }
@@ -142,23 +147,17 @@ document.addEventListener('alpine:init', () => {
             const blob = new Blob(this.chunks, { type });
             const file = new File([blob], `voice-memo.${ext}`, { type });
 
+            if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
+            this.previewUrl = URL.createObjectURL(blob);
             this.progress = 0;
             this.state = 'uploading';
 
             this.$wire.upload(
                 'audio',
                 file,
-                // Upload finished — hand it straight off to be written and send
-                // the gardener to the live processing page. No extra tap needed.
-                () => {
-                    this.state = 'submitting';
-                    this.$wire.submit().then(() => {
-                        // Still here after the round-trip means it didn't redirect
-                        // (rate limit, oversize file…). Drop back so they can retry;
-                        // the server's error message shows below.
-                        if (this.state === 'submitting') this.discard();
-                    });
-                },
+                // Saved. Wait here so photos can be added before sending; the
+                // form's button submits once any photo uploads finish.
+                () => { this.state = 'recorded'; },
                 () => { this.state = 'error'; this.error = 'upload'; },
                 (event) => { this.progress = event.detail.progress; },
             );
