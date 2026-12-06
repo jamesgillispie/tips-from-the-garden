@@ -22,32 +22,57 @@ class PhotoDisplayTest extends TestCase
         Storage::fake(config('pipeline.photos.disk'));
     }
 
-    public function test_the_entry_page_shows_its_photos(): void
+    public function test_the_first_photo_is_the_cover_and_the_rest_follow_two_story_paragraphs(): void
     {
         $article = $this->makeArticleWithPhoto();
-        $photo = $article->submission->photos->first();
+        $article->update(['body_md' => "## June notes\n\nThe café roses opened.\n\n> A quoted paragraph.\n\nThe **second** bed.\n\n- Mulch\n- Water"]);
+        $article->submission->transcript()->create([
+            'raw_text' => "First spoken line.\nThen <another> thought.",
+            'transcriber' => 'whisper_cpp',
+        ]);
+        $photos = $article->submission->photos();
+        $cover = $photos->first();
+        $second = $photos->create(['path' => 'two.jpg', 'thumb_path' => 'two_thumb.jpg']);
+        $third = $photos->create(['path' => 'three.jpg', 'thumb_path' => 'three_thumb.jpg']);
+        $src = fn ($photo) => 'src="'.route('articles.photo', [$article->download_token, $photo]).'"';
 
-        $response = $this->get(route('articles.show', ['token' => $article->download_token]));
-
-        $response->assertOk();
-        $response->assertSee(route('articles.photo', [
-            'token' => $article->download_token,
-            'photo' => $photo,
-            'size' => 'thumb',
-        ]), escape: false);
-        $response->assertSee(route('articles.photo', [
-            'token' => $article->download_token,
-            'photo' => $photo,
-        ]), escape: false);
+        $this->get($article->publicUrl())
+            ->assertOk()
+            ->assertSeeInOrder([
+                $src($cover), '<h2>June notes</h2>', 'café roses', '</blockquote>',
+                'The <strong>second</strong> bed.', $src($second), $src($third), '<li>Mulch</li>',
+            ], escape: false)
+            ->assertSee('What you said')
+            ->assertSee('First spoken line.')
+            ->assertSee('Then <another> thought.')
+            ->assertSee('Recorded here')
+            ->assertSee('Sign in and add writing samples');
     }
 
-    public function test_an_entry_without_photos_shows_no_gallery(): void
+    public function test_inline_photos_follow_all_blocks_when_the_story_has_only_one_paragraph(): void
+    {
+        $article = $this->makeArticleWithPhoto();
+        $article->update(['body_md' => "One paragraph.\n\n- Last task"]);
+        $photo = $article->submission->photos()->create(['path' => 'two.jpg', 'thumb_path' => 'two_thumb.jpg']);
+
+        $this->get($article->publicUrl())->assertOk()->assertSeeInOrder([
+            'One paragraph.', '</ul>', 'src="'.route('articles.photo', [$article->download_token, $photo]).'"',
+        ], escape: false);
+    }
+
+    public function test_an_entry_without_photos_or_transcript_has_a_date_cover_and_downloads(): void
     {
         $article = $this->makeArticleWithPhoto(withPhoto: false);
+        $article->submission->forceFill(['created_at' => '2025-05-17 09:24:00'])->save();
 
-        $this->get(route('articles.show', ['token' => $article->download_token]))
+        $this->get($article->publicUrl())
             ->assertOk()
-            ->assertDontSee('From the garden');
+            ->assertSeeInOrder(['Saturday', 'May 2025', 'The June Beds', 'The tomatoes finally set fruit.'])
+            ->assertSee('9:24 am')
+            ->assertDontSee('What you said')
+            ->assertDontSee('/photo/', escape: false)
+            ->assertSee(route('articles.download', [$article->download_token, 'pdf']))
+            ->assertSee(route('articles.download', [$article->download_token, 'md']));
     }
 
     public function test_the_ready_email_bakes_in_photo_urls(): void

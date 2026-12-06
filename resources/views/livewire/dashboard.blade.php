@@ -1,13 +1,3 @@
-@php
-    // How each memo arrived — shown as a friendly label on its card.
-    $sourceLabels = [
-        \App\Models\Submission::SOURCE_RECORD => '🎙️ Recorded here',
-        \App\Models\Submission::SOURCE_UPLOAD => '📁 Uploaded',
-        \App\Models\Submission::SOURCE_PASTE => '✏️ Typed',
-        \App\Models\Submission::SOURCE_EMAIL => '📧 Emailed in',
-    ];
-@endphp
-
 <div class="space-y-8">
     <x-page-header title="My garden desk" :subtitle="auth()->user()->email" truncate>
         {{-- The desk's primary action: straight to recording. Full-size and
@@ -61,16 +51,30 @@
                     </flux:callout>
                 @endif
             @else
-                <flux:card class="!p-0">
-                    <ul class="divide-y divide-zinc-100">
-                        @foreach ($articles as $article)
-                            <li class="flex items-center justify-between gap-4 px-4 py-4">
-                                <div class="min-w-0">
-                                    <a href="{{ $article->publicUrl() }}" class="text-lg font-medium text-garden-800 hover:underline">
-                                        {{ $article->title }}
-                                    </a>
-                                    <p class="text-sm text-zinc-400">{{ $article->created_at->format('F j, Y') }}</p>
-                                </div>
+                <ul class="space-y-3">
+                    @foreach ($articles as $article)
+                        @php
+                            $photo = $article->photos()->first();
+                            $date = $article->submission?->created_at ?? $article->created_at;
+                        @endphp
+                        <li wire:key="journal-{{ $article->id }}">
+                            <flux:card class="flex items-center gap-2 rounded-2xl border-bark/15 p-2.5 sm:p-3">
+                                <a href="{{ $article->publicUrl() }}" class="group flex min-w-0 flex-1 items-center gap-3 rounded-xl sm:gap-4">
+                                    @if ($photo)
+                                        <img src="{{ route('articles.photo', ['token' => $article->download_token, 'photo' => $photo, 'size' => 'thumb']) }}"
+                                            alt="" loading="lazy" width="72" height="72" class="size-16 shrink-0 rounded-xl object-cover sm:size-20">
+                                    @else
+                                        <span aria-hidden="true" class="flex size-16 shrink-0 flex-col items-center justify-center rounded-xl bg-garden-100 text-moss sm:size-20">
+                                            <span class="font-serif text-3xl leading-none">{{ $date->format('j') }}</span>
+                                            <span class="mt-1 text-xs font-semibold tracking-wide uppercase">{{ $date->format('M') }}</span>
+                                        </span>
+                                    @endif
+                                    <span class="min-w-0">
+                                        <time datetime="{{ $date->toDateString() }}" class="block text-xs text-bark">{{ $date->format('F j, Y') }}</time>
+                                        <span class="line-clamp-2 wrap-anywhere font-serif text-lg font-semibold leading-snug text-moss group-hover:underline">{{ $article->title }}</span>
+                                        <span class="mt-0.5 block truncate text-sm text-bark">{{ \App\Support\JournalBody::openingLine($article->bodyHtml()) }}</span>
+                                    </span>
+                                </a>
                                 <flux:dropdown position="bottom" align="end">
                                     <flux:button variant="ghost" size="sm" icon="ellipsis-horizontal" inset="top bottom" aria-label="Entry actions" />
                                     <flux:menu>
@@ -88,10 +92,10 @@
                                         </flux:menu.item>
                                     </flux:menu>
                                 </flux:dropdown>
-                            </li>
-                        @endforeach
-                    </ul>
-                </flux:card>
+                            </flux:card>
+                        </li>
+                    @endforeach
+                </ul>
             @endif
         </section>
 
@@ -119,7 +123,7 @@
                             <div class="flex items-start justify-between gap-4">
                                 <div class="min-w-0">
                                     <p class="text-base font-semibold text-garden-800">
-                                        {{ $sourceLabels[$memo->source] ?? '🌱 Memo' }}
+                                        <x-memo-source :source="$memo->source" />
                                     </p>
                                     <p class="text-sm text-zinc-400">{{ $memo->created_at->format('F j, Y · g:i a') }}</p>
                                 </div>

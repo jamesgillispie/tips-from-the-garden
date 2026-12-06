@@ -187,6 +187,10 @@ class Dashboard extends Component
         // term leaves the list untouched, so it's a no-op everywhere else.
         $articles = $user->articles()->latest();
 
+        if ($this->tab === 'articles') {
+            $articles->with(['submission.photos' => fn ($photos) => $photos->select('id', 'submission_id')->orderBy('id')->limit(1)]);
+        }
+
         if ($this->tab === 'articles' && ($term = trim($this->search)) !== '') {
             $articles->where(function ($query) use ($term) {
                 $query->where('title', 'like', "%{$term}%")

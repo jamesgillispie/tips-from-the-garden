@@ -1,6 +1,7 @@
 @props([
     'aiAssisted' => false,
     'aiModel' => null,
+    'journal' => false,
     'description' => 'Record a memo in your garden. Get back a journal entry in your own voice.',
     'ogImage' => null,
     'title' => config('app.name'),
@@ -99,7 +100,7 @@
     <script>window.localStorage.setItem('flux.appearance', 'light');</script>
     @fluxAppearance
 </head>
-<body class="min-h-screen antialiased bg-garden-50 text-soil-700">
+<body @class(['min-h-screen antialiased text-soil-700', 'bg-cream' => $journal, 'bg-garden-50' => ! $journal])>
 
     {{-- GTM <noscript> fallback (only when GTM_ID is set). --}}
     @if ($gtmId = config('services.google.gtm_id'))
@@ -109,9 +110,9 @@
 
     {{-- One header/footer across every page; the shared elements carry
          view-transition-name hooks so they morph in place across navigations. --}}
-    <x-site-header />
+    <x-site-header :wide="$journal" />
 
-    <main class="mx-auto max-w-3xl px-4 py-8 sm:py-10">
+    <main @class(['mx-auto', 'max-w-6xl pb-14 sm:px-6 sm:pt-6' => $journal, 'max-w-3xl px-4 py-8 sm:py-10' => ! $journal])>
         {{ $slot }}
     </main>
 

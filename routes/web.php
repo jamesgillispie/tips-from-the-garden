@@ -90,3 +90,8 @@ Route::get('/account/email/confirm/{user}/{hash}', ConfirmEmailChangeController:
 
 // Inbound email webhook (CSRF-exempt via bootstrap/app.php).
 Route::post('/webhooks/postmark', PostmarkInboundController::class)->name('webhooks.postmark');
+
+// Local-only design explorations — never registered outside APP_ENV=local.
+if (app()->environment('local')) {
+    require __DIR__.'/prototypes.php';
+}

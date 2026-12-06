@@ -19,12 +19,42 @@
     --color-garden-700: #3a5530;
     --color-garden-800: #2d4226;
     --color-soil-700: #4e3d30;
+    --color-cream: #f4efe4;
+    --color-moss: var(--color-garden-800);
+    --color-bark: #5a4636;
 
     /* Flux's accent → garden green, so every Flux primary button, active tab,
        link and focus ring reads as part of the brand instead of generic blue. */
     --color-accent: #3a5530;
     --color-accent-content: #2d4226;
     --color-accent-foreground: #ffffff;
+}
+
+@layer components {
+    .journal-date-cover {
+        background-image: linear-gradient(115deg, transparent 30%, rgb(0 0 0 / 18%));
+    }
+
+    .journal-panel-heading {
+        @apply text-sm font-semibold tracking-[0.12em] text-bark uppercase;
+    }
+
+    .journal-prose {
+        @apply font-serif text-[1.2rem] leading-[1.7] wrap-anywhere text-soil-700;
+
+        & > * + * { margin-top: 1.1em; }
+        & > p:first-of-type::first-letter {
+            @apply float-left mt-[0.08em] mr-2 text-[3.4em] leading-[0.8] text-moss;
+        }
+        & :is(h1, h2, h3, h4, h5, h6) { @apply mt-7 font-semibold leading-tight text-moss; }
+        & :is(h1, h2) { @apply text-2xl; }
+        & :is(ul, ol) { @apply pl-6; }
+        & ul { @apply list-disc; }
+        & ol { @apply list-decimal; }
+        & blockquote { @apply border-l-2 border-moss/40 pl-4 italic; }
+        & a { @apply text-moss underline underline-offset-4; }
+        & pre { @apply overflow-x-auto; }
+    }
 }
 
 @layer base {
