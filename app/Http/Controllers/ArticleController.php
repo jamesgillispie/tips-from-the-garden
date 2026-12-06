@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Article;
 use App\Models\Photo;
+use App\Support\JournalBody;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Str;
@@ -12,7 +13,17 @@ class ArticleController extends Controller
 {
     public function show(string $token)
     {
-        return view('articles.show', ['article' => $this->articleByToken($token)]);
+        $article = $this->articleByToken($token);
+        $photos = $article->photos()->sortBy('id');
+        $inlinePhotos = $photos->slice(1);
+        $html = $article->bodyHtml();
+
+        return view('articles.show', [
+            'article' => $article,
+            'cover' => $photos->first(),
+            'inlinePhotos' => $inlinePhotos,
+            'body' => $inlinePhotos->isEmpty() ? [$html, ''] : JournalBody::splitForPhotos($html),
+        ]);
     }
 
     /**

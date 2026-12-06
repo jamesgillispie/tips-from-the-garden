@@ -3,8 +3,9 @@
      continuous. Only the right-hand control is contextual: the account menu when
      signed in, a Sign in link when not. The view-transition-name hooks let the
      stable bits morph in place across navigations. --}}
+@props(['wide' => false])
 <header class="border-b border-garden-100 bg-white [view-transition-name:site-header]">
-    <div class="mx-auto flex max-w-3xl items-center justify-between gap-3 px-4 py-4">
+    <div @class(['mx-auto flex items-center justify-between gap-3 px-4 py-4', 'relative max-w-6xl sm:px-6' => $wide, 'max-w-3xl' => ! $wide])>
         <a href="{{ route('home') }}"
             class="flex shrink-0 items-center whitespace-nowrap font-serif text-lg font-semibold text-garden-800 sm:text-xl [view-transition-name:site-logo]">
             🌱&nbsp;{{ config('app.name') }}

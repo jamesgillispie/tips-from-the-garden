@@ -162,7 +162,7 @@ class GardenDeskTest extends TestCase
             ->set('search', 'tomatoes')
             ->assertSee('Tomatoes in June')
             ->assertDontSee('Pruning roses')
-            // …and on the body text the gardener can't see in the list.
+            // …and on the body text.
             ->set('search', 'climbers')
             ->assertSee('Pruning roses')
             ->assertDontSee('Tomatoes in June')
@@ -170,6 +170,27 @@ class GardenDeskTest extends TestCase
             ->set('search', '')
             ->assertSee('Tomatoes in June')
             ->assertSee('Pruning roses');
+    }
+
+    public function test_journal_rows_show_the_cover_thumbnail_or_date_and_the_opening_line(): void
+    {
+        $user = User::fromEmail('rose@example.test');
+        $memo = $this->memoFor($user, 'The planted beds.');
+        $article = $this->articleFor($memo, 'June planting', "## Vegetables\n\n**Peas** & carrots.\n\nSecond paragraph.");
+        $cover = $memo->photos()->create(['path' => 'one.jpg', 'thumb_path' => 'one_thumb.jpg']);
+        $second = $memo->photos()->create(['path' => 'two.jpg', 'thumb_path' => 'two_thumb.jpg']);
+        $otherMemo = $this->memoFor($user, 'A rainy afternoon.');
+        $otherMemo->forceFill(['created_at' => '2025-04-19 10:00:00'])->save();
+        $this->articleFor($otherMemo, 'After the rain', 'The lilac is blooming.');
+
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('src="'.route('articles.photo', [$article->download_token, $cover, 'thumb']).'"', escape: false)
+            ->assertDontSee(route('articles.photo', [$article->download_token, $second, 'thumb']))
+            ->assertSee('Peas & carrots.')
+            ->assertDontSee('Second paragraph.')
+            ->assertSee('April 19, 2025')
+            ->assertSeeInOrder(['>19</span>', '>Apr</span>', 'After the rain', 'The lilac is blooming.'], escape: false);
     }
 
     public function test_search_only_returns_the_signed_in_gardeners_entries(): void
